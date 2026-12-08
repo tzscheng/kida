@@ -22,7 +22,7 @@ kida는 독립 repo이지만 단독 framework는 아닙니다. kinematics/dynami
 
 로컬 `../pytact` clone을 가리키는 `[tool.uv.sources]` override는 **의도적으로 두지 않습니다.** 그쪽 수정이 kida로 새어 들어오지 않게 하기 위함이며, 반영하려면 pytact를 새로 release하고 version pin을 올린 뒤 `uv sync`합니다. Framework 세부 사항은 `../pytact` 소스를 참고합니다.
 
-H9 gripper YAML(`yaml/h9-*.yaml`)은 fg 원본(`../fg/h9/yml/`)의 스냅샷 복사본이라 fg 변경을 자동으로 따라가지 않습니다. 원본이 바뀌면 다시 복사합니다. `h9.py`는 `hands/h9/h9.py`를 가리키는 symlink입니다.
+H9 gripper YAML(`yaml/h9-*.yaml`)은 fg 원본의 스냅샷 복사본이라 fg 변경을 자동으로 따라가지 않습니다. 원본이 바뀌면 다시 복사합니다. `h9.py`도 symlink가 아닌 일반 파일입니다. 독립 H9 hand bench(예전 `hands/h9/`)는 별도 repo `gt-devs`의 `hand-1/`로 옮겨졌고, 그쪽 `pytact/h9.py`와는 자동으로 동기화되지 않습니다.
 
 ## 설치 및 빌드
 
@@ -218,7 +218,7 @@ Dual-arm `kida-run -g 1` 또는 `-g 2`의 proprioception layout은 다음과 같
 | `single-run`, `single.py` | 좌/우 한쪽 arm + hand 실행기와 controller |
 | `hconf.py` | Gripper별 TCP mount offset과 등가 payload |
 | `dg5.py` | DG-5F-M/S 공용 20-joint hand controller |
-| `h9.py` | H9 hand agent (`hands/h9/h9.py` symlink) |
+| `h9.py` | H9 hand agent (일반 파일. `gt-devs` repo `hand-1/pytact/h9.py`와 같은 내용의 복사본) |
 | `usrsample.py` | ZeroMQ client 예제. command 송신, proprioception/camera 수신 |
 | `can-up`, `can-down` | CAN interface bitrate 설정/up 및 down helper |
 | `utils/` | 임시/실험용 도구. 내용이 자유롭게 바뀌므로 의존하지 않습니다 |
@@ -227,7 +227,7 @@ Dual-arm `kida-run -g 1` 또는 `-g 2`의 proprioception layout은 다음과 같
 | `utils/tacplot.py`, `utils/tacview.py` | DG-5 tactile viewer |
 | `yaml/kida.yaml` | Dual-arm robot model |
 | `yaml/kida-left.yaml`, `yaml/kida-right.yaml` | 좌/우 single-arm model |
-| `yaml/h9-left.yaml`, `yaml/h9-right.yaml` | H9 hand model (`../fg/h9/yml/` 복사본) |
+| `yaml/h9-left.yaml`, `yaml/h9-right.yaml` | H9 hand model |
 | `yaml/dg5f-left.yaml`, `yaml/dg5f-right.yaml` | DG-5F-M hand model |
 | `yaml/dg5s-left.yaml`, `yaml/dg5s-right.yaml` | DG-5F-S hand model |
 | `yaml/desk1.yaml` | 시뮬레이션 desk scene |
@@ -236,7 +236,6 @@ Dual-arm `kida-run -g 1` 또는 `-g 2`의 proprioception layout은 다음과 같
 | `eio/build.sh` | eio 빌드 스크립트 |
 | `eio/eio-kida.so`, `eio/eio-single.so` | 실제 dual/single-arm backend shared library |
 | `eio/eio-dg5f`, `eio/eio-dg5s` | DG-5F-M/S hand hardware bridge (tracked binary) |
-| `hands/h9/` | 독립 H9 hand bench 프로젝트 (`run-h9` launcher, controller, YAML model, hardware bridge) |
 | `rs2/` | RealSense multicam 송수신/녹화 도구 (`msender`, `mreceiver`, `videorec`). fg `dev/rs2`에서 옮겨 왔고 자체 `AGENTS.md`가 있습니다 |
 | `vive/` | Vive tracker + Manus teleop 도구 (`vmaster`, `logger`, `player`, `steamvr-run`, `calib/`). fg `dev/vive`에서 옮겨 왔고 자체 `AGENTS.md`가 있습니다 |
 | `vive2/` | 자체 `README.md` 참고 |
