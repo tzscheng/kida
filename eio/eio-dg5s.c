@@ -15,7 +15,7 @@
 // to the M, so the Python side keeps using dg5f.py as the hand controller.
 //
 // Model differences that matter and are NOT handled here (they belong to the
-// controller / arm model, see AGENTS.md):
+// controller / arm model, see README.md):
 //   - joint limits differ per model (dg5f.py clips to the S ranges)
 //   - the S weighs 880 g vs the M's 1570 g (arm gravity comp payload)
 //   - rated joint torque 0.11 Nm vs 0.4 Nm — do not port M grasp forces over

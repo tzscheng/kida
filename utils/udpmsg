@@ -5,7 +5,7 @@ import argparse, tty, termios, socket
 def parse_args():
     par = argparse.ArgumentParser()
     par.add_argument('-k', action='store_true', default=False, help='kbhit mode')
-    par.add_argument('-p', default=6600, type=int, help='port number')
+    par.add_argument('-p', default=1234, type=int, help='port number')
     return par.parse_known_args()
 
 def getkey():
