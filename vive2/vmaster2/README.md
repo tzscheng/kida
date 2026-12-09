@@ -116,8 +116,8 @@ R_out = R_current * R_offset
 ./vmaster2 -t2 --left-id 0 --right-id 1 --yaw-deg 90
 ```
 
-원본의 `-b1`/`-b2`는 CLI 호환을 위해 유지했습니다. Ultimate에는 베이스 스테이션이 없으므로
-각각 yaw 0도 / +30도 프리셋으로 해석하며, `--yaw-deg`가 있으면 그 값이 우선합니다.
+맵→로봇 yaw는 기본 0도이며, 회전 보정이 필요하면 `--yaw-deg`로 지정합니다.
+기존 `-b` 옵션은 제거했습니다. 예전 `-b2`의 +30도 보정은 `--yaw-deg 30`으로 지정하세요.
 
 `Ready`와 실제 추적 가능 여부를 구분합니다. `Ready` + pose-state Good(2),
 유효한 위치/쿼터니언, rotation-only/setup-required 해제, 0.3초 이내 수신을 모두 요구합니다.

@@ -164,29 +164,43 @@ private:
     Transform tool_;
 };
 
-// Capture level wrists in the robot's bent-elbow ready pose. Each wrist then
-// controls a relative displacement and rotation about the corresponding TCP.
+// Estimate heading from level wrists, then clutch relative wrist motion onto
+// the current robot TCPs without changing heading on subsequent attaches.
 struct Calibration {
     bool ready=false;
+    bool attached=false;
     double scale=1;
     Quat heading;
     std::array<Pose,2> sensors,reference;
+    static void validate(Pose left,Pose right,double gain) {
+        if (!(gain>0&&std::isfinite(gain))) throw std::runtime_error("Invalid motion scale");
+        for (auto p : {left,right}) {
+            auto r=p.rotation;
+            double n=r.x*r.x+r.y*r.y+r.z*r.z+r.w*r.w;
+            if (!avatar::finite(p.position)||!(n>1e-12&&std::isfinite(n)))
+                throw std::runtime_error("Invalid tracker pose");
+        }
+    }
     void set(Pose left,Pose right,const std::array<Pose,2>& robot,double gain=1) {
+        validate(left,right,gain);
         Vec3 span=left.position-right.position;
         double horizontal=std::hypot(span.x,span.y);
         if (!avatar::finite(left.position)||!avatar::finite(right.position)||horizontal<.20)
             throw std::runtime_error("KEEP WRISTS AT LEAST 20 CM APART.");
         if (std::abs(span.z)>.1)
             throw std::runtime_error("KEEP BOTH WRISTS LEVEL IN THE READY POSE.");
-        if (!(gain>0&&std::isfinite(gain))) throw std::runtime_error("Invalid motion scale");
-        for (auto p : {left,right}) {
-            auto r=p.rotation;
-            double n=r.x*r.x+r.y*r.y+r.z*r.z+r.w*r.w;
-            if (!(n>1e-12&&std::isfinite(n))) throw std::runtime_error("Invalid tracker orientation");
-        }
         heading=Quat::yaw(avatar::pi/2-std::atan2(span.y,span.x));
         sensors={left,right}; reference=robot; scale=gain; ready=true;
+        attached=false;
     }
+    // Only the first attach estimates heading. Re-attach accepts arbitrary
+    // wrist placement and resumes from the model's actual TCPs, not its targets.
+    void attach(Pose left,Pose right,const std::array<Pose,2>& robot,double gain=1) {
+        validate(left,right,gain);
+        if (!ready) set(left,right,robot,gain);
+        sensors={left,right}; reference=robot; scale=gain; attached=true;
+    }
+    void detach() { attached=false; }
     Pose map(Pose raw,int index) const {
         Pose start=sensors[index],base=reference[index];
         return {base.position+heading.rotate(raw.position-start.position)*scale,

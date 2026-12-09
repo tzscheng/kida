@@ -110,6 +110,56 @@ int main(int argc,char** argv) {
         assert(length(mapped.position-references[side].position-Vec3{.08,0,.04})<1e-10);
         assert(kida::rotation_error(mapped.rotation,roll*references[side].rotation).norm()<1e-10);
     }
+    // Repeated clutch cycles: arbitrary wrist placement must resume at actual
+    // non-home FK poses, preserve heading, and carry both translation/rotation.
+    kida::Calibration clutch;
+    assert(!clutch.ready&&!clutch.attached);
+    bool rejected=false;
+    try { clutch.attach(left,left,references,.8); }
+    catch (const std::runtime_error&) { rejected=true; }
+    assert(rejected&&!clutch.ready&&!clutch.attached);
+    clutch.attach(left,right,references,.8);
+    assert(clutch.ready&&clutch.attached);
+    auto heading=clutch.heading;
+    for (int cycle=0;cycle<100;++cycle) {
+        clutch.detach();
+        assert(clutch.ready&&!clutch.attached);
+        std::array<Pose,2> held;
+        for (int side=0;side<2;++side) {
+            auto q=arms[side].home;
+            for (int j=0;j<7;++j) q[j]+=.2*random(rng);
+            held[side]=kida::pose(arms[side].forward(q).tcp);
+        }
+        // Narrow spacing and different heights are valid after heading setup.
+        Pose l{{.2+cycle*.01,.02,1.4},Quat{.2,-.3,.1,.8}.normalized()};
+        Pose r{{.2+cycle*.01,0,.7},Quat{-.1,.2,.3,.9}.normalized()};
+        clutch.attach(l,r,held,.8);
+        assert(clutch.attached);
+        assert(kida::rotation_error(clutch.heading,heading).norm()<1e-10);
+        for (int side=0;side<2;++side) {
+            Pose start=side==0?l:r;
+            auto mapped=clutch.map(start,side);
+            assert(length(mapped.position-held[side].position)<1e-10);
+            assert(kida::rotation_error(mapped.rotation,held[side].rotation).norm()<1e-10);
+            Pose moved=start;
+            moved.position=moved.position+world.rotate({.1,0,.05});
+            Quat turn{std::sin(.15),0,0,std::cos(.15)};
+            moved.rotation=world*turn*world.inverse()*start.rotation;
+            mapped=clutch.map(moved,side);
+            assert(length(mapped.position-held[side].position-Vec3{.08,0,.04})<1e-10);
+            assert(kida::rotation_error(mapped.rotation,turn*held[side].rotation).norm()<1e-10);
+        }
+    }
+    clutch.detach();
+    auto before=clutch.map(clutch.sensors[0],0);
+    auto bad=left; bad.rotation={0,0,0,0};
+    rejected=false;
+    try { clutch.attach(bad,right,references,.8); }
+    catch (const std::runtime_error&) { rejected=true; }
+    assert(rejected&&!clutch.attached&&clutch.ready);
+    assert(length(clutch.map(clutch.sensors[0],0).position-before.position)<1e-10);
+    clutch.set(left,right,references,.8);
+    assert(clutch.ready&&!clutch.attached);
     assert(length(rpy_degrees(Quat::yaw(pi/2))-Vec3{0,0,90})<1e-9);
-    std::cout<<"PASS: KIDA 7-DOF FK/Jacobians, 240 pose IKs, 2000 continuous steps, bounds and calibration.\n";
+    std::cout<<"PASS: KIDA 7-DOF FK/Jacobians, 240 pose IKs, 2000 continuous steps, bounds, calibration and 100 clutch cycles.\n";
 }

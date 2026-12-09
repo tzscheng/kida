@@ -759,9 +759,9 @@ std::string FormatTeleopCommand(int t,int g,int n_joint,const double xyz[2][3],
 
 // CLI parsing
 struct Args {
-    int t=-1,g=-1,b=1;
+    int t=-1,g=-1;
     bool l=false,n=false,dry_run=false;
-    bool left_id_set=false,right_id_set=false,yaw_set=false;
+    bool left_id_set=false,right_id_set=false;
     uint32_t left_id=0,right_id=1;
     std::string left_serial,right_serial;
     std::string slave_endpoint=kSlaveEndpoint,logger_endpoint=kLoggerEndpoint;
@@ -771,14 +771,13 @@ struct Args {
 void PrintUsage(const char* prog)
 {
     std::fprintf(stderr,
-        "usage: %s -tN [-gN] [-bN] [-l] [-n] [options]\n"
+        "usage: %s -tN [-gN] [-l] [-n] [options]\n"
         "  -tN  0=kida-left, 1=kida-right, 2=kida-both, 5=gos10\n"
         "  -gN  0=H9, 1=DG5F-M, 2=DG5F-S, 3=H12 (omit for arm-only)\n"
-        "  -bN  legacy heading preset: 1=0 deg, 2=+30 deg (no base stations)\n"
         "  -l   start the copied logger; -n skip Manus glove calibration\n"
         "  --left-id N / --right-id N       SDK slots, defaults 0 / 1\n"
         "  --left-serial S / --right-serial S  select by serial instead of ID\n"
-        "  --yaw-deg N    rotate SDK map into robot frame about +Z\n"
+        "  --yaw-deg N    rotate SDK map into robot frame about +Z (default 0 deg)\n"
         "  --dry-run      receive/show input and commands, no ZMQ sends\n"
         "  --seconds N    exit after N seconds\n"
         "  --slave-endpoint URI / --logger-endpoint URI (default original IPC)\n"
@@ -803,7 +802,7 @@ bool ParseArgs(int argc,char** argv,Args& a)
         {nullptr,0,nullptr,0}};
     opterr=0;
     int opt;
-    while ((opt=getopt_long(argc,argv,"t:g:b:lnh",options,nullptr))!=-1) {
+    while ((opt=getopt_long(argc,argv,"t:g:lnh",options,nullptr))!=-1) {
         if (opt=='h') { PrintUsage(argv[0]); std::exit(0); }
         if (opt=='l') { a.l=true; continue; }
         if (opt=='n') { a.n=true; continue; }
@@ -822,11 +821,11 @@ bool ParseArgs(int argc,char** argv,Args& a)
             if (errno||end==optarg||*end||!std::isfinite(value)||(opt==1006&&value<=0)) {
                 std::fprintf(stderr,"invalid numeric option: %s\n",optarg); return false;
             }
-            if (opt==1004) { a.yaw_degrees=value; a.yaw_set=true; }
+            if (opt==1004) a.yaw_degrees=value;
             else a.seconds=value;
             continue;
         }
-        if (opt=='t'||opt=='g'||opt=='b'||opt==1000||opt==1001) {
+        if (opt=='t'||opt=='g'||opt==1000||opt==1001) {
             char* end=nullptr; errno=0;
             long value=std::strtol(optarg,&end,10);
             if (errno||end==optarg||*end||value<std::numeric_limits<int>::min()||value>std::numeric_limits<int>::max()) {
@@ -834,7 +833,6 @@ bool ParseArgs(int argc,char** argv,Args& a)
             }
             if (opt=='t') a.t=int(value);
             if (opt=='g') a.g=int(value);
-            if (opt=='b') a.b=int(value);
             if (opt==1000||opt==1001) {
                 if (value<0||value>=long(vive::GetNumTrackers())) {
                     std::fprintf(stderr,"Tracker ID must be within SDK slots.\n"); return false;
@@ -847,8 +845,8 @@ bool ParseArgs(int argc,char** argv,Args& a)
         PrintUsage(argv[0]); return false;
     }
     if (optind<argc || (a.t!=0&&a.t!=1&&a.t!=2&&a.t!=5) ||
-        a.g< -1||a.g>3 || (a.b!=1&&a.b!=2)) {
-        std::fprintf(stderr,"Invalid operation, gripper, heading preset or positional argument.\n"); return false;
+        a.g< -1||a.g>3) {
+        std::fprintf(stderr,"Invalid operation, gripper or positional argument.\n"); return false;
     }
     if ((a.left_id_set&&!a.left_serial.empty())||(a.right_id_set&&!a.right_serial.empty())) {
         std::fprintf(stderr,"Choose an ID or serial for each side.\n"); return false;
@@ -860,7 +858,6 @@ bool ParseArgs(int argc,char** argv,Args& a)
     if (a.dry_run&&a.l) {
         std::fprintf(stderr,"--dry-run cannot start the logger (-l).\n"); return false;
     }
-    if (!a.yaw_set) a.yaw_degrees=a.b==1?0:30;
     return true;
 }
 

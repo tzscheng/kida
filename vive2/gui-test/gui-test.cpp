@@ -270,9 +270,10 @@ Options options(int argc,char** argv) {
         if (key=="--help") {
             std::puts("Usage: gui-test [--left-id N] [--right-id N] [--height METERS] [--scale GAIN]\n"
                       "            [--demo | --zero-pose] [--seconds N] [--screenshot frame.ppm]\n"
-                      "C: calibrate ready pose (elbows bent, thumbs up, palms facing each other);\n"
+                      "A: attach/detach (first attach: level wrists apart, facing forward);\n"
+                      "F: recalibrate heading and detach; H: home and detach;\n"
                       "S: swap wrists; L/R: choose IDs; 1/2: identify tracker;\n"
-                      "A: joint/TCP axes; ESC: quit. Robot dimensions are fixed.\n"
+                      "X: joint/TCP axes; ESC: quit. Robot dimensions are fixed.\n"
                       "Mouse drag: orbit; scroll: zoom; HOME: reset camera.");
             std::exit(0);
         }
@@ -304,7 +305,7 @@ Options options(int argc,char** argv) {
     return o;
 }
 struct Input {
-    bool calibrate=false,swap=false,left=false,right=false,echo_left=false,echo_right=false;
+    bool toggle_attach=false,calibrate=false,home=false,swap=false,left=false,right=false,echo_left=false,echo_right=false;
     bool axes=true,drag=false;
     double azimuth=.30,elevation=.15,distance=3.2,mx=0,my=0;
 };
@@ -315,13 +316,15 @@ void install_input(GLFWwindow* w,Input& input) {
         auto& in=*static_cast<Input*>(glfwGetWindowUserPointer(win));
         switch (key) {
         case GLFW_KEY_ESCAPE: glfwSetWindowShouldClose(win,GLFW_TRUE); break;
-        case GLFW_KEY_C: in.calibrate=true; break;
+        case GLFW_KEY_A: in.toggle_attach=true; break;
+        case GLFW_KEY_F: in.calibrate=true; break;
+        case GLFW_KEY_H: in.home=true; break;
         case GLFW_KEY_S: in.swap=true; break;
         case GLFW_KEY_L: in.left=true; break;
         case GLFW_KEY_R: in.right=true; break;
         case GLFW_KEY_1: in.echo_left=true; break;
         case GLFW_KEY_2: in.echo_right=true; break;
-        case GLFW_KEY_A: in.axes=!in.axes; break;
+        case GLFW_KEY_X: in.axes=!in.axes; break;
         case GLFW_KEY_HOME: in.azimuth=.30; in.elevation=.15; in.distance=3.2; break;
         }
     });
@@ -400,8 +403,9 @@ void panel(int width,int height,const Options& o,const std::array<Device,2>& dev
     text(x+24,25,"VIVE / KIDA",white,2.4);
     text(x+25,61,o.simulated()?"SIMULATED INPUT":"TWO WRIST TRACKERS",muted,1.35);
     bool tracking=o.simulated()||(usable(devices[0])&&usable(devices[1]));
-    text(x+24,98,o.zero_pose?"ZERO POSE / ALL Q = 0":o.demo?"DEMO":(!calibration.ready?"READY POSE + PRESS C":
-        (tracking?"LIVE / CALIBRATED":"TRACKING LOST / HOLDING")),tracking?left_color:amber,1.4);
+    text(x+24,98,o.zero_pose?"ZERO POSE / ALL Q = 0":o.demo?"DEMO":(!calibration.ready?"LEVEL WRISTS + PRESS A":
+        !calibration.attached?"DETACHED / HOLDING":(tracking?"ATTACHED / LIVE":"TRACKING LOST / HOLDING")),
+        o.simulated()||(calibration.attached&&tracking)?left_color:amber,1.4);
     for (int i=0;i<2;++i) {
         int y=153+i*230; Color c=i==0?left_color:right_color;
         text(x+24,y,i==0?"LEFT WRIST":"RIGHT WRIST",c,1.8);
@@ -430,15 +434,16 @@ void panel(int width,int height,const Options& o,const std::array<Device,2>& dev
     }
     int y=630;
     text(x+24,y,"CONTROLS",white,1.6);
-    const char* controls[]={"C    CALIBRATE READY POSE","S    SWAP LEFT / RIGHT","L/R  SELECT TRACKER IDS",
-        "1/2  FLASH LEFT / RIGHT","A    TOGGLE JOINT / TCP AXES","DRAG TO ORBIT / SCROLL TO ZOOM","ESC  QUIT"};
-    for (auto control:controls) { y+=25; text(x+24,y,control,muted,1.2); }
+    const char* controls[]={"A    ATTACH / DETACH","F    RECALIBRATE HEADING","H    HOME + DETACH","S    SWAP LEFT / RIGHT","L/R  SELECT TRACKER IDS",
+        "1/2  FLASH LEFT / RIGHT","X    TOGGLE JOINT / TCP AXES","DRAG TO ORBIT / SCROLL TO ZOOM","ESC  QUIT"};
+    for (auto control:controls) { y+=21; text(x+24,y,control,muted,1.2); }
     text(24,24,"KIDA / 7 + 7 DOF",{.12f,.20f,.25f},2.0);
     text(24,55,"YAML GEOMETRY / POSITION + ORIENTATION IK",{.25f,.33f,.38f},1.25);
     std::string note=message;
     if (note.empty()) note=o.zero_pose?"ALL JOINTS ZERO / HAND BACKS FACE OUTWARD / FINGERS DOWN":
-        calibration.ready||o.demo?"MOVE YOUR WRISTS / KEEP TORSO FACING FORWARD":
-        "ELBOWS BENT, THUMBS UP, PALMS FACING EACH OTHER. PRESS C.";
+        o.demo||calibration.attached?"MOVE YOUR WRISTS / A TO DETACH / KEEP TORSO FACING FORWARD":
+        calibration.ready?"ARMS HELD / REPOSITION YOUR WRISTS / A TO ATTACH":
+        "FACE FORWARD / LEVEL WRISTS APART / A TO ATTACH";
     rect(0,height-54,width-340,54,{.14f,.20f,.24f});
     text(20,height-34,note,white,1.25);
 }
@@ -481,13 +486,19 @@ int main(int argc,char** argv) {
         double last=glfwGetTime(),begin=last,message_until=0;
         unsigned long frames=0;
         std::puts(o.simulated()?"Model preview: no USB connection. Close window or press Esc to stop.":
-            "Server started. Select IDs with L/R, bend elbows, thumbs up and palms facing each other, then press C.");
+            "Server started. Select IDs with L/R, face forward with level wrists apart, then press A to attach.");
         std::puts("KIDA YAML geometry, 7 joints per arm; 6D numerical IK with joint-command bounds.\n"
-                  "C captures the ready pose and maps it to KIDA home TCPs. Motion scale: 1 m -> scale m.");
+                  "A attaches/detaches without resetting the arms. F recalibrates heading; H returns home.\n"
+                  "First attach captures heading. Motion scale: 1 m -> scale m.");
         while (!glfwWindowShouldClose(window)&&!interrupted&&!(tracker&&tracker->stopped.load())) {
             glfwPollEvents();
             double now=glfwGetTime(),t=now-begin,dt=std::clamp(now-last,0.,.1); last=now;
-            auto reset=[&] { calibration.ready=false; message="READY POSE + PRESS C TO CALIBRATE"; message_until=now+3; };
+            auto current_tcp=[&] { return std::array<Pose,2>{{kida::pose(arms[0].fk.tcp),kida::pose(arms[1].fk.tcp)}}; };
+            auto hold=[&] {
+                calibration.detach(); filtered=current_tcp();
+                for (auto& a:arms) a.position_error=a.angle_error=0;
+            };
+            auto reset=[&] { hold(); calibration.ready=false; message="LEVEL WRISTS APART / A TO ATTACH"; message_until=now+3; };
             if (input.swap) { std::swap(o.left,o.right); input.swap=false; reset(); }
             if (input.left||input.right) {
                 auto& id=input.left?o.left:o.right;
@@ -503,17 +514,32 @@ int main(int argc,char** argv) {
                 }
             }
             input.echo_left=input.echo_right=false;
-            if (input.calibrate) {
-                input.calibrate=false;
+            if (input.home) {
+                input.home=false;
+                if (!o.simulated()) {
+                    for (auto& a:arms) a.reset();
+                    hold(); message="HOME / DETACHED / A TO ATTACH"; message_until=now+3;
+                }
+            }
+            if (input.toggle_attach||input.calibrate) {
+                bool recalibrate=input.calibrate;
+                input.toggle_attach=input.calibrate=false;
                 if (!o.simulated()) {
                     try {
-                        if (!usable(devices[0])||!usable(devices[1]))
-                            throw std::runtime_error("WAIT FOR BOTH WRISTS TO SHOW TRACKING.");
-                        calibration.set(pose_of(devices[0]),pose_of(devices[1]),references,o.scale);
-                        for (auto& a:arms) a.reset();
-                        filtered=references;
-                        message="CALIBRATED. MOVE YOUR WRISTS.";
-                        std::printf("Calibrated IDs %u/%u: scale=%.3f\n",o.left,o.right,calibration.scale);
+                        if (!recalibrate&&calibration.attached) {
+                            hold(); message="DETACHED / ARMS HELD / A TO ATTACH";
+                        } else {
+                            if (!usable(devices[0])||!usable(devices[1]))
+                                throw std::runtime_error("WAIT FOR BOTH WRISTS TO SHOW TRACKING.");
+                            if (recalibrate) {
+                                calibration.set(pose_of(devices[0]),pose_of(devices[1]),current_tcp(),o.scale);
+                                hold(); message="HEADING CALIBRATED / DETACHED / A TO ATTACH";
+                            } else {
+                                calibration.attach(pose_of(devices[0]),pose_of(devices[1]),current_tcp(),o.scale);
+                                filtered=current_tcp(); message="ATTACHED / A TO DETACH";
+                            }
+                        }
+                        std::printf("%s IDs %u/%u: scale=%.3f\n",calibration.attached?"Attached":"Detached",o.left,o.right,calibration.scale);
                     } catch (const std::exception& e) { message=e.what(); }
                     message_until=now+5;
                 }
@@ -525,13 +551,13 @@ int main(int argc,char** argv) {
                     for (int j=0;j<7;++j) q[j]+=(j<4?.20:.35)*std::sin(t*(.5+j*.07)+i*.6)*std::sin(std::min(1.,t)*pi/2);
                     q=q.cwiseMax(arms[i].low).cwiseMin(arms[i].high);
                     target=kida::pose(arms[i].forward(q).tcp);
-                } else if (calibration.ready&&usable(devices[i])) {
+                } else if (calibration.attached&&usable(devices[i])) {
                     target=calibration.map(pose_of(devices[i]),i);
                 }
                 double alpha=1-std::exp(-dt/.035);
                 filtered[i].position=lerp(filtered[i].position,target.position,alpha);
                 filtered[i].rotation=blend(filtered[i].rotation,target.rotation,alpha);
-                if (!o.zero_pose) arms[i].solve(filtered[i]);
+                if (o.demo||(!o.simulated()&&calibration.attached)) arms[i].solve(filtered[i]);
             }
             int width=0,height=0; glfwGetFramebufferSize(window,&width,&height);
             bool ending=o.seconds>0&&t>=o.seconds;

@@ -135,14 +135,17 @@ bool Parse(std::vector<std::string> args,Args& result) {
     return ParseArgs(int(args.size()),pointers.data(),result);
 }
 void TestCli() {
-    Args a; assert(Parse({"vmaster2","-t2","-g2","-b2","--left-id","2","--right-id","0","-n"},a));
-    assert(a.t==2&&a.g==2&&a.n&&a.yaw_degrees==30&&a.left_id==2&&a.right_id==0);
+    Args a; assert(Parse({"vmaster2","-t2","-g2","--left-id","2","--right-id","0","-n"},a));
+    assert(a.t==2&&a.g==2&&a.n&&a.yaw_degrees==0&&a.left_id==2&&a.right_id==0);
+    Args rotated; assert(Parse({"vmaster2","-t2","--yaw-deg","30"},rotated));
+    assert(rotated.yaw_degrees==30);
     Args b; assert(Parse({"vmaster2","-t1","--right-serial","RIGHT","--yaw-deg","-90","--dry-run"},b));
     assert(b.right_serial=="RIGHT"&&b.yaw_degrees==-90&&b.dry_run);
     for (auto args : {std::vector<std::string>{"vmaster2","-t2","--right-id","0"},
         {"vmaster2","-t2","--left-id","0","--left-serial","LEFT"},
         {"vmaster2","-t2","--dry-run","-l"}, {"vmaster2","-t9"},
-        {"vmaster2","-t2","--yaw-deg","nan"}, {"vmaster2","-t2","--seconds","0"}}) {
+        {"vmaster2","-t2","--yaw-deg","nan"}, {"vmaster2","-t2","--seconds","0"},
+        {"vmaster2","-t2","-b1"}, {"vmaster2","-t2","-b2"}, {"vmaster2","-t2","-b","2"}}) {
         Args bad; assert(!Parse(args,bad));
     }
 }
